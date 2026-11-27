@@ -74,6 +74,7 @@ a:focus-visible { outline: 2px solid #b08a3e; outline-offset: 3px; }
 .lp-programme li { display: flex; gap: 18px; align-items: baseline; padding: 13px 0; border-bottom: 1px solid var(--line); }
 .lp-programme b { width: 118px; flex-shrink: 0; font-weight: 600; font-size: 15px; }
 .lp-programme span { flex: 1; font-size: 16px; }
+.lp-programme .lp-link { font-size: inherit; color: inherit; }
 .lp-copy em { font: italic 400 15px/1 var(--display); color: var(--muted); text-transform: lowercase; }
 .lp-note { margin: 0; font-size: 15px; color: var(--ink-soft); }
 .lp-facts { margin: 6px 0 0; display: grid; grid-template-columns: 140px minmax(0, 1fr); border-top: 1px solid var(--line); }
