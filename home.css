@@ -159,7 +159,7 @@ a:focus-visible { outline: 2px solid #b08a3e; outline-offset: 3px; }
    it never rescales in the middle of a scroll; while the toolbar shows, it covers the painting's foot. */
 .lp-phone #paper, .lp-phone .lp-fallback { bottom: auto; height: 100vh; height: 100lvh; }
 .lp-phone .lp-header { display: none; }
-.lp-phone .lp-copy { left: 22px; right: 22px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 7svh); bottom: calc(env(safe-area-inset-bottom, 0px) + 66px);
+.lp-phone .lp-copy { left: 22px; right: 22px; width: auto; top: calc(env(safe-area-inset-top, 0px) + 7svh); bottom: calc(env(safe-area-inset-bottom, 0px) + 106px);
   transform: none; align-items: center; text-align: center; gap: 8px; }
 .lp-phone .lp-eyebrow { margin: 0; font-size: 1.25rem; }
 .lp-phone .lp-copy h1, .lp-phone .lp-copy h2 { font-size: clamp(2.3rem, 10.5vw, 3rem); line-height: 1.02; text-wrap: balance; }
@@ -193,6 +193,24 @@ a:focus-visible { outline: 2px solid #b08a3e; outline-offset: 3px; }
 .lp-phone .lp-button--big { padding: 12px 22px; font-size: 15px; }
 .lp-phone .lp-foot { left: 22px; right: 22px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); flex-direction: column-reverse; align-items: stretch; gap: 8px; text-shadow: none; }
 .lp-phone .lp-hint { display: none; }
+/* Phones: the finger paints instead of scrolling, so the strip along the foot moves between the scenes: the
+   chapters on top, then the progress line with the Next button at its end (Juan, 2026-12-01). */
+.lp-next { display: none; }
+html.lp-finger, html.lp-finger body { touch-action: none; overscroll-behavior: none; }
+.lp-phone .lp-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 10px; align-items: center; }
+.lp-phone .lp-scenes { grid-column: 1 / -1; grid-row: 1; }
+.lp-phone .lp-progress { grid-column: 1; grid-row: 2; }
+.lp-phone .lp-next { grid-column: 2; grid-row: 2; display: inline-flex; align-items: center; gap: 9px; height: 34px; margin: 0; padding: 0 15px 0 17px; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); box-shadow: 0 4px 14px rgba(30, 42, 59, 0.28); font: 600 11.5px/1 var(--text); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lp-phone .lp-next::after { content: ""; width: 6px; height: 6px; border-top: 1.5px solid currentColor; border-right: 1.5px solid currentColor; transform: rotate(45deg); }
+.lp-phone .lp-next[data-again="true"]::after { transform: rotate(-135deg); }
+.lp-phone .lp-next:active { transform: scale(0.96); }
+/* Until the guest has used it once, the button breathes a soft ring and its arrow leans forward, so a guest whose
+   swipe no longer scrolls finds the way on (Juan, 2026-12-01: "can the next be somehow more obvious"). */
+.lp-phone .lp-next:not([data-used]):not([data-again="true"]) { animation: lp-next-call 2.6s ease-out 1.5s infinite; }
+.lp-phone .lp-next:not([data-used]):not([data-again="true"])::after { animation: lp-next-lean 2.6s ease-in-out 1.5s infinite; }
+@keyframes lp-next-call { 0% { box-shadow: 0 4px 14px rgba(30, 42, 59, 0.28), 0 0 0 0 rgba(30, 42, 59, 0.38); } 70%, 100% { box-shadow: 0 4px 14px rgba(30, 42, 59, 0.28), 0 0 0 11px rgba(30, 42, 59, 0); } }
+@keyframes lp-next-lean { 0%, 50%, 100% { transform: translateX(0) rotate(45deg); } 25% { transform: translateX(4px) rotate(45deg); } }
+@media (prefers-reduced-motion: reduce) { .lp-phone .lp-next, .lp-phone .lp-next::after { animation: none !important; } }
 .lp-phone .lp-scenes { justify-content: space-between; gap: 8px; font: 500 11px/1 var(--text); letter-spacing: 0.12em; text-transform: uppercase; }
 .lp-phone .lp-scenes a { padding: 6px 0; border-bottom: 0; }
 .lp-phone .lp-progress { width: 100%; }

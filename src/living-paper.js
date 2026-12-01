@@ -23,8 +23,9 @@
   // Motion amounts (Juan tunes these): the living motion, plus the breath of the edge, the drying rim, the
   // wet paper under the cursor and while the light changes.
   const motion = Object.assign({ water: 1, ripples: 1, sparkle: 1, speed: 1, trees: 0.5, gust: 0.5, breath: 1, breathPeriod: 8, rim: 0.5, wet: 1, wetChange: 0.5, dry: 0.15, wetTint: 0.5, lightUp: 1, stars: 1, gulls: 1 }, cfg.motion);
-  // Only a fine pointer can wet the paper, so only then does the resting painting sit a little dry.
-  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) motion.dry = 0;
+  // Only a fine pointer can wet the paper, so only then does the resting painting sit a little dry. On an upright
+  // phone the finger is the brush (it paints instead of scrolling), so there the painting rests dry too.
+  if (!matchMedia('(hover: hover) and (pointer: fine)').matches && !phone) motion.dry = 0;
   let BLOOM = cfg.bloom == null ? 6.5 : cfg.bloom;     // seconds the painting takes to bloom in
   const SEED = cfg.seed || [0.62, 0.5];                 // where the bloom starts (the sun), in painting coordinates
   // Wide screens: the painting covers the whole right side of the screen and melts into the paper on the text side
@@ -73,13 +74,15 @@
     if (phone) { measureWash(); washPx = washTarget.slice(); }
     update();
   }
+  // Phones: the chapter strip along the foot (the chapters, the progress line and the Next button), in px.
+  const STRIP = 54;
   // Phones: how high the paper has to reach under each scene's words. Only an unfolded list needs it (from its
   // Close button down); the RSVP button and the folded lists' buttons are solid and stand on the painting, so
   // there the paper covers just the chapter strip.
   function measureWash() {
     washTarget = copies.map((copy) => {
       const top = copy.classList.contains('is-open') && copy.querySelector('.lp-more');
-      return top ? Math.max(44, innerHeight - top.getBoundingClientRect().top + 4) : 44;
+      return top ? Math.max(STRIP, innerHeight - top.getBoundingClientRect().top + 4) : STRIP;
     });
   }
   function tweenWash() {
@@ -139,6 +142,32 @@
     if (target && target.classList.contains('lp-anchor')) window.scrollTo({ top: target.offsetTop, behavior: 'instant' });
   }
 
+  // ---- Phones: the finger paints, so it does not scroll the page. The scenes are reached with the chapter strip
+  // and the Next button along the foot, and the light travels there through the time-lapse, as under a scroll.
+  const next = document.querySelector('.lp-next');
+  let travel = 0;
+  const sceneTop = (i) => (STARTS[i] + (i ? RESTS[i] * 0.4 : 0)) * vh;
+  function travelTo(i) {
+    cancelAnimationFrame(travel);
+    const from = scrollY, to = sceneTop(i);
+    const ms = reduced ? 0 : Math.min(3600, 1000 + (Math.abs(to - from) / vh) * 900);
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = ms ? clamp((now - t0) / ms) : 1;
+      const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      window.scrollTo({ top: from + (to - from) * e, behavior: 'instant' });
+      if (k < 1) travel = requestAnimationFrame(step);
+      else history.replaceState(null, '', `#${anchors[i].id}`);
+    };
+    travel = requestAnimationFrame(step);
+  }
+  if (phone) {
+    document.documentElement.classList.add('lp-finger');
+    addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+    scenesNav.forEach((a, i) => a.addEventListener('click', (e) => { e.preventDefault(); travelTo(i); }));
+    if (next) next.addEventListener('click', () => { next.dataset.used = 'true'; travelTo(current.scene < n - 1 ? current.scene + 1 : 0); });
+  }
+
   let current = state();
   let rendered = current, renderLight = current.light;
   // Which paintings are in. Only the one the reader lands on holds up the first view (two in the middle of a
@@ -180,12 +209,21 @@
       // Between scenes, while no words show, the paper sinks back to the chapter strip.
       let sum = 0, h = 0;
       shown.forEach((o, i) => { sum += o; h += o * washPx[i]; });
-      document.body.style.setProperty('--wash', `${(sum > 1 ? h / sum : h + (1 - sum) * 44).toFixed(0)}px`);
+      document.body.style.setProperty('--wash', `${(sum > 1 ? h / sum : h + (1 - sum) * STRIP).toFixed(0)}px`);
     }
     scenesNav.forEach((a, i) => {
       if (i === current.scene) a.setAttribute('aria-current', 'location');
       else a.removeAttribute('aria-current');
     });
+    // On the last scene the Next button goes back to the first.
+    if (next) {
+      const again = current.scene === n - 1;
+      if (next.dataset.again !== String(again)) {
+        next.dataset.again = String(again);
+        next.firstChild.textContent = again ? next.dataset.labelAgain : next.dataset.labelNext;
+        next.setAttribute('aria-label', again ? 'Back to the first scene' : 'Next scene');
+      }
+    }
     // From dusk on the menu sits on dark sky: paper-coloured letters then.
     if (header) header.dataset.tone = current.light > 0.7 ? 'dark' : 'light';
     if (progress) progress.style.transform = `scaleX(${clamp(y / TOTAL).toFixed(4)})`;
@@ -818,12 +856,14 @@
 
   // The cursor (or a finger) wets the paper where it passes over the painting; a quick pass leaves more.
   let px = -1, py = -1, pAmt = 0, lastPointer = 0;
-  // On a phone the finger that scrolls is the brush: touches report their position while the page scrolls
-  // (pointer events stop as soon as a scroll starts), and a tap lights the lantern or window under it.
+  // A finger is the brush too, read from touch events (on an upright phone it paints instead of scrolling; on a
+  // tablet it paints while it scrolls, as pointer events stop when a scroll starts), and a tap lights the lantern
+  // or window under it. Each stroke starts afresh, so lifting the finger forgets where it was.
   const touchAt = (e) => { const t = e.touches && e.touches[0]; if (t) brush({ clientX: t.clientX, clientY: t.clientY }); };
   addEventListener('touchstart', touchAt, { passive: true });
   addEventListener('touchmove', touchAt, { passive: true });
-  addEventListener('pointermove', (e) => brush(e), { passive: true });
+  addEventListener('touchend', () => { px = -1; py = -1; }, { passive: true });
+  addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') brush(e); }, { passive: true });
   function brush(e) {
     const [ux, uy] = toUV(e);
     const now = performance.now();
