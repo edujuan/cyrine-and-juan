@@ -22,10 +22,32 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Motion amounts (Juan tunes these): the living motion, plus the breath of the edge, the drying rim, the
   // wet paper under the cursor and while the light changes.
-  const motion = Object.assign({ water: 1, ripples: 1, sparkle: 1, speed: 1, trees: 0.5, gust: 0.5, breath: 1, breathPeriod: 8, rim: 0.5, wet: 1, wetChange: 0.5, dry: 0.15, wetTint: 0.5, lightUp: 1, stars: 1, gulls: 1 }, cfg.motion);
+  const motion = Object.assign({ water: 1, ripples: 1, sparkle: 1, speed: 1, trees: 0.5, gust: 0.5, breath: 1, breathPeriod: 8, rim: 0.5, wet: 1, wetChange: 0.5, dry: 0.15, wetTint: 0.5, wetBoost: 1, lightUp: 1, stars: 1, gulls: 1 }, cfg.motion);
   // Only a fine pointer can wet the paper, so only then does the resting painting sit a little dry. On an upright
   // phone the finger is the brush (it paints instead of scrolling), so there the painting rests dry too.
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches && !phone) motion.dry = 0;
+  // The brush: how wide the wet patch is (a fraction of the painting's height), the least a touch leaves (a quick
+  // pass leaves more) and the seconds over which it dries. On phones the thumb covers a small brush, so the phone
+  // settings make it wider than the thumb and let it linger (Juan, 2026-12-03).
+  // split: a stroke on the sea stays on the sea and a stroke on land stays on land (phones).
+  const BRUSH = Object.assign({ radius: 0.032, floor: 0.2, dryTime: 4.0, split: false }, cfg.brush);
+  // Lighter ink pools in the water: how much, where, and the water's middle tone in each light (see the shader).
+  // Glints on brushed water, from the optics of sun glitter (see the shader). In metres and radians:
+  // height: the eye above the sea; facet: one wavelet, as long as its crest runs across the view and as deep as
+  // half its wavelength (evening wavelets are long-crested); slope: the calm sea's slope variance (Cox and Munk: 0.003 + 0.00512 x wind in m/s, so 0.018 is
+  // a light evening breeze); stir: the variance the brush adds where it wets;
+  // clear: metres kept free along the shore; twinkle: seconds a glint takes to swell and fade (they differ by a quarter); chance: glints per facet where the
+  // light's path is brightest. sky: per light, where the sky's light stands in the painting (x, y), how wide it is
+  // (radians across, radians up), its strength and colour. lamp: lights on the shore, at metres right of, above
+  // and away from the eye, their width, their strength per light and their colour. air: the bright sky itself,
+  // low over the whole horizon (elevation and spread in radians), which ruffled water catches everywhere as
+  // fainter, sparser glints: density is their share of the sun's, with a strength and a colour per light.
+  const GLINTS = Object.assign({ amount: 0, height: 20, facet: [2, 0.5], slope: 0.018, stir: 0.03, clear: 4, twinkle: 1.3, chance: 0.4,
+    sky: [{ at: [0.5, 0.3], spread: [0.01, 0.01], strength: 1, colour: [1, 0.95, 0.8] }, { at: [0.5, 0.3], spread: [0.01, 0.01], strength: 1, colour: [1, 0.95, 0.8] },
+      { at: [0.5, 0.3], spread: [0.01, 0.01], strength: 1, colour: [1, 0.95, 0.8] }],
+    lamp: { at: [0, 10, 100], spread: [0.05, 0.05], strength: [0, 0, 0], colour: [1, 0.8, 0.5] },
+    air: { elevation: 0.14, spread: [1, 0.12], density: 0.3, strength: [0, 0, 0], colours: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] } }, cfg.glints);
+  const LIFT = Object.assign({ amount: 0, box: [0, 1, 0, 1], mids: [0.6, 0.5, 0.25], tints: [[1, 1, 1], [1, 1, 1], [1, 1, 1]] }, cfg.waterLift);
   let BLOOM = cfg.bloom == null ? 6.5 : cfg.bloom;     // seconds the painting takes to bloom in
   const SEED = cfg.seed || [0.62, 0.5];                 // where the bloom starts (the sun), in painting coordinates
   // Wide screens: the painting covers the whole right side of the screen and melts into the paper on the text side
@@ -270,13 +292,73 @@
     uniform float waterAtlas, waterStages;
     uniform vec2 waterGradeSize;
     uniform vec2 cut;
-    uniform float water, ripples, sparkle, speed, trees, gust, breath, breathPeriod, rim, wet, dry, wetTint, lightUp, stars;
+    uniform float water, ripples, sparkle, speed, trees, gust, breath, breathPeriod, rim, wet, dry, wetTint, wetBoost, lightUp, stars;
+    uniform float waterLift, waterMid, glintAmt, glintPx;
+    uniform vec4 glintCam, glintSea, glintSky, glintLamp, glintAir;
+    uniform vec3 glintSkyCol, glintLampCol, glintAirCol;
+    uniform vec2 glintLife, glintFacet, glintSkySpread, glintLampSpread, glintAirSpread;
+    uniform vec3 waterTint;
+    uniform vec4 liftBox;
     uniform float nLit;
     #define NL ${NL}
     uniform vec4 lights[NL];
     float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float noise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
       return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
+    // The chance that a wave facet mirrors a light into the eye. The facet must face halfway between the light
+    // (L) and the eye (V), both unit vectors from the facet; that fixes the slope it needs, and on a sea whose
+    // slopes are spread with variance 'var' (Cox and Munk) the chance falls off as a Gaussian of that slope.
+    // A light with some width (spread: radians across, radians up) is mirrored by a wider range of slopes.
+    float glintChance(vec3 L, vec3 V, vec2 spread, float var) {
+      vec3 hv = L + V;
+      if (hv.y <= 0.001) return 0.0;
+      vec2 sl = hv.xz / hv.y;
+      vec2 wide = vec2(spread.x / max(hv.y, 0.02), 0.5 * spread.y);
+      vec2 v2 = var + wide * wide;
+      return exp(-sl.x * sl.x / v2.x - sl.y * sl.y / v2.y);
+    }
+    // One grid of wavelets at the sea point p (metres to the right, metres away), whose metre measures 'metre'
+    // painting heights across and in depth: how strongly a glint of the sky's light (x), of the shore lamps (y)
+    // and of the bright sky all around (z: glintAir, fainter and sparser) shows at this pixel. Far away, where a facet is smaller than a few pixels, facets are counted together
+    // in cells (powers of two, each at least 12 by 6 screen pixels); even where one of a cell's many facets is
+    // nearly always lit, a cell stays dark half of the time and its glint lands somewhere else in it each time,
+    // so the glitter keeps coming and going and never shows the grid it is counted on.
+    vec3 glintGrid(vec2 p, vec2 metre, vec2 facet, vec3 V, float var, float layer) {
+      vec2 lod = clamp(ceil(log2(vec2(12.0, 6.0) / (facet * metre * glintPx))), 0.0, 16.0);
+      vec2 cell = facet * exp2(lod);
+      vec2 gp = p / cell + layer * vec2(0.37, 0.61);
+      gp.x += hash(vec2(floor(gp.y), lod.y + 3.0 + layer * 5.0));
+      vec2 in01 = fract(gp), key = floor(gp) + lod * 31.7 + layer * 113.0;
+      // Each cell lives in slow swells of about glintLife.x seconds (its own pace, from a third quicker to a
+      // half slower), each with its own throw of the dice: a glint grows, glows and fades, it does not blink.
+      float ph = t / (glintLife.x * (0.7 + 0.8 * hash(key + 11.0))) + hash(key + 5.3);
+      vec2 sid = key + mod(floor(ph), 512.0) * vec2(7.13, 3.71);
+      float r1 = hash(sid), r2 = hash(sid + 19.19), r3 = hash(sid + 47.3), r4 = hash(sid + 83.7), r5 = hash(sid + 131.9);
+      float many = exp2(lod.x + lod.y);
+      float cSky = glintLife.y * glintChance(glintSky.xyz, V, glintSkySpread, var);
+      float cLamp = glintLamp.w > 0.0 ? glintLife.y * glintChance(normalize(glintLamp.xyz - vec3(p.x, 0.0, p.y)), V, glintLampSpread, var) : 0.0;
+      float cAir = glintAir.w > 0.0 ? glintLife.y * glintChance(vec3(0.0, glintAir.x, glintAir.y), V, glintAirSpread, var) : 0.0;
+      float pSky = min(1.0 - pow(1.0 - cSky, many), 0.5), pLamp = min(1.0 - pow(1.0 - cLamp, many), 0.5);
+      float pAir = glintAir.z * min(1.0 - pow(1.0 - cAir, many), 0.5);
+      float pTwo = pSky + (1.0 - pSky) * pLamp;
+      float bySky = step(r1, pSky), byLamp = (1.0 - bySky) * step(r1, pTwo);
+      float byAir = (1.0 - bySky) * (1.0 - byLamp) * step(r1, pTwo + (1.0 - pTwo) * pAir);
+      if (bySky + byLamp + byAir == 0.0) return vec3(0.0);
+      // The glint: the light's image along one crest, a soft thin streak about a third of the facet long and a
+      // tenth of it deep, never under a pixel or two (the screen's and the eye's own blur). Far away, where
+      // several glints of one cell are lit at once, they run together into a longer line of light, still thin.
+      float joined = clamp((many * (bySky * cSky + byLamp * cLamp + byAir * cAir * glintAir.z) - 1.0) / 5.0, 0.0, 1.0);
+      vec2 cellPx = cell * metre * glintPx;
+      vec2 d = (in01 - vec2(0.34 + 0.32 * r2, 0.3 + 0.4 * r3)) * cellPx;
+      vec2 true2 = 0.5 * facet * vec2(0.24 + 0.12 * r4, 0.1) * metre * glintPx;
+      float blur = max(0.8, glintPx * 0.0006);
+      vec2 half2 = vec2(min(max(true2.x, 1.5 * blur) * (1.0 + 1.6 * joined * r4), 0.18 * cellPx.x), max(true2.y, 0.85 * blur));
+      float q = dot(d / half2, d / half2);
+      float swell = sin(3.14159 * fract(ph));
+      // A few glints are bright, most are faint.
+      float g = (exp(-q) + 0.2 * exp(-q / 3.0)) * swell * swell * (0.3 + 0.7 * r5 * r5);
+      return vec3(bySky, byLamp, byAir) * min(g, 1.0);
+    }
     vec2 gradeUV(vec2 uv, float stage) {
       // Inset each panel by half a texel, so bilinear filtering cannot cross
       // from one lighting grade into the next at an image edge.
@@ -362,6 +444,16 @@
         }
         c = mix(c, waterFrame, m.r * waterClipWeight);
       }
+      // Dark ink pools in the water (the phone painting has a few on the left): lift the darkest water inside
+      // liftBox (x from, x to, y from, y to) toward the water's own middle tone and colour for this light, keeping a
+      // little of their own shading. waterMid and waterTint follow the light, so the night stays dark. Off on desktop.
+      if (waterLift > 0.0 && m.r > 0.0) {
+        float inBox = smoothstep(liftBox.x, liftBox.x + 0.04, uv.x) * (1.0 - smoothstep(liftBox.y - 0.06, liftBox.y, uv.x))
+          * smoothstep(liftBox.z, liftBox.z + 0.03, uv.y) * (1.0 - smoothstep(liftBox.w - 0.03, liftBox.w, uv.y));
+        float wl = dot(c, vec3(0.299, 0.587, 0.114));
+        float lift = clamp(waterLift * m.r * inBox * (1.0 - smoothstep(0.55 * waterMid, 0.92 * waterMid, wl)) * 1.25, 0.0, 1.0);
+        c = mix(c, waterTint * mix(0.88 * waterMid, wl, 0.15), lift);
+      }
       // Wet paper, the David Whyte way but without moving the ink: at rest the wash sits a little dry (paler, less
       // colour); where the cursor passes, and a little while the light changes, the water brings the colour back,
       // richer and a shade darker, with a faint cool tint of the ink, inside a torn wet edge where the pigment
@@ -369,7 +461,9 @@
       // Cursor wetting still works on the sea; scrolling must not introduce
       // another moving wash over the independently playing water.
       float scrollWet = wetAll * (1.0 - m.r * waterClipWeight);
-      float wraw = texture2D(wetMap, uv).r * wet;
+      // A stroke on the sea wets only the sea, a stroke on land only the land: nothing spills over the shore.
+      vec2 wm = texture2D(wetMap, uv).rg;
+      float wraw = mix(wm.r, wm.g, smoothstep(0.35, 0.65, m.r)) * wet;
       if (scrollWet != 0.0) wraw += scrollWet * (0.3 + 0.7 * noise(vec2(ux, uv.y) * vec2(6.0, 4.0) + t * 0.05));
       wraw = clamp(wraw, 0.0, 1.0);
       float w = 0.0;
@@ -382,11 +476,54 @@
       // is paint; on the pale parts it only brings their own colour back.
       float pig = clamp(1.4 * (1.0 - lum) + 2.5 * (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))), 0.0, 1.0);
       vec3 dryC = mix(vec3(lum), c, 1.0 - dry) * (1.0 + 0.05 * dry);
-      vec3 wetC = mix(vec3(lum), c, 1.35) * mix(1.0, 0.91, pig);
+      // wetBoost: how much richer and deeper the wet colour is (1 on desktop; more on phones, where a finger hides it).
+      // On the water the boost stays at 1, so a stroke over the sea does not leave dark blue stains.
+      // At night the boost eases off, or a stroke over the dark sky turns into a bright blue disc.
+      float boost = mix(wetBoost, 1.0 + 0.35 * (wetBoost - 1.0), smoothstep(1.0, 2.0, light));
+      vec3 wetC = mix(vec3(lum), c, 1.0 + 0.35 * mix(boost, 1.0, m.r)) * mix(1.0, 0.91, pig);
       wetC = mix(wetC, wetC * vec3(0.9, 0.95, 1.08), 0.5 * wetTint * pig);
       c = mix(dryC, wetC, w);
       float rimW = smoothstep(0.0, 0.3, w) * (1.0 - smoothstep(0.3, 0.75, w));
       c *= 1.0 - 0.05 * rimW * (0.25 + 0.75 * pig);
+      // Glints: where the brush has wet the sea, wavelets mirror the scene's light for a moment, as sun glitter
+      // does. Everything is worked out on the sea itself, in metres, through the painting's own camera (the one
+      // the gulls fly in): each pixel is a place on the water (Z metres away, X to the right); the sea there is a
+      // grid of wavelets (facets: long across the view, as their crests lie); a facet glints when its slope
+      // happens to mirror the light into the eye, and how often that is follows the measured spread of sea
+      // slopes (glintChance). So the glints gather in the light's path under the sun, thin out to its sides and
+      // toward the beach, and each is a thin streak along its crest whose size is that of the wavelet seen from
+      // here: smaller with every metre, fine lines of light at the horizon. The brush stirs the water, which
+      // widens the path a little where it passes. Beside the path, a few fainter glints of the bright sky. Two grids of different sizes lie over each other, so no row
+      // or column of them shows. Nothing glints within 'clear' metres of the shore. Off on desktop.
+      float below = uv.y - glintCam.y;
+      if (glintAmt > 0.0 && w > 0.0 && m.r > 0.5 && below > 0.004) {
+        float gf = glintCam.z, gh = glintCam.w;
+        float Z = gh * gf / below, X = (uv.x * aspect - glintCam.x) * Z / gf;
+        // One metre here, across and (foreshortened) in depth, in painting heights.
+        vec2 metre = vec2(gf / Z, gf * gh / (Z * Z));
+        vec2 keep = max(glintSea.w * metre, vec2(0.006, 0.005));
+        float sea = m.r;
+        for (int k = 0; k < 8; k++) {
+          float a = float(k) * 0.7854;
+          vec2 o = vec2(cos(a) * keep.x / aspect, sin(a) * keep.y);
+          sea = min(sea, min(texture2D(mask, uv + o).r, texture2D(mask, uv + 0.5 * o).r));
+        }
+        float open = smoothstep(0.6, 0.92, sea) * smoothstep(0.004, 0.012, below);
+        if (open > 0.0) {
+          vec3 V = normalize(vec3(-X, gh, -Z));
+          float var = glintSea.y + glintSea.z * w;
+          vec3 g3 = 1.0 - (1.0 - glintGrid(vec2(X, Z), metre, glintFacet, V, var, 0.0))
+            * (1.0 - glintGrid(vec2(X, Z), metre, glintFacet * vec2(1.31, 1.47), V, var, 1.0));
+          // On pale water (the far sea, the sun's own path) a highlight has little room above the paper, so
+          // there it is stronger and goes to paper white.
+          float pale = smoothstep(0.5, 0.85, dot(c, vec3(0.299, 0.587, 0.114)));
+          float gain = glintAmt * smoothstep(0.05, 0.5, w) * open * mix(1.5, 2.2, pale);
+          vec3 white = vec3(1.0, 0.995, 0.97);
+          c = mix(c, mix(glintAirCol, white, 0.75 * pale), clamp(g3.z * gain * glintAir.w, 0.0, 1.0));
+          c = mix(c, mix(glintSkyCol, white, 0.75 * pale), clamp(g3.x * gain * glintSky.w, 0.0, 1.0));
+          c = mix(c, mix(glintLampCol, white, 0.5 * pale), clamp(g3.y * gain * glintLamp.w, 0.0, 1.0));
+        }
+      }
       // Ink ripple strokes and sparkle on warm light (until the water video plays, which replaces them).
       if (m.r * (1.0 - waterClipWeight) != 0.0) {
         float sway = sin(s * 0.55 + floor(row) * 1.7) * 0.025 + s * 0.006;
@@ -565,10 +702,12 @@
     }`;
   // The wet map: a small texture in painting coordinates. Each frame it dries a little and the cursor adds a drop.
   const wetVert = 'attribute vec2 p; varying vec2 v; void main(){ v = (p + 1.0) * 0.5; gl_Position = vec4(p, 0.0, 1.0); }';
-  const wetFrag = `precision mediump float; varying vec2 v; uniform sampler2D prev; uniform vec2 at; uniform float amount, radius, decay, aspect;
-    void main(){ float w = texture2D(prev, v).r; w = max(0.0, w * decay - 0.002);
-      vec2 d = (v - at) * vec2(aspect, 1.0); w += amount * exp(-dot(d, d) / (radius * radius));
-      gl_FragColor = vec4(min(w, 1.0), 0.0, 0.0, 1.0); }`;
+  // Two kinds of wet: red is what a stroke on land (and sky) left, green what a stroke on the sea left. \`into\`
+  // says where this drop goes; the painting shows each only on its own side of the shore.
+  const wetFrag = `precision mediump float; varying vec2 v; uniform sampler2D prev; uniform vec2 at, into; uniform float amount, radius, decay, aspect;
+    void main(){ vec2 w = max(vec2(0.0), texture2D(prev, v).rg * decay - 0.002);
+      vec2 d = (v - at) * vec2(aspect, 1.0); w += into * amount * exp(-dot(d, d) / (radius * radius));
+      gl_FragColor = vec4(min(w, vec2(1.0)), 0.0, 1.0); }`;
   function compile(type, src) { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; }
   function program(vs, fs) {
     const p = gl.createProgram();
@@ -589,7 +728,7 @@
   const u = {};
   ['still', 'stillB', 'clip', 'mask', 'sky', 'wetMap', 'waterLoop', 'waterAtlas', 'waterStages', 'waterGradeSize', 'rect', 'frame', 'paper', 'seed', 'cut', 't', 'clipWeight', 'waterClipWeight', 'sceneMix', 'blend', 'light', 'aspect', 'meteorT', 'meteorSeed', 'reveal', 'bloomReach', 'wetAll', 'wide', 'screenAspect',
     'bleed', 'xs', 'gulls', 'gullAt', 'gullPose', 'gullBand', 'gullBehind', 'gullPx', 'waterBand', 'meteorBox', 'meteorVanish',
-    'water', 'ripples', 'sparkle', 'speed', 'trees', 'gust', 'breath', 'breathPeriod', 'rim', 'wet', 'dry', 'wetTint', 'lightUp', 'lights', 'night', 'stars', 'nLit']
+    'water', 'ripples', 'sparkle', 'speed', 'trees', 'gust', 'breath', 'breathPeriod', 'rim', 'wet', 'dry', 'wetTint', 'wetBoost', 'lightUp', 'lights', 'night', 'stars', 'nLit', 'waterLift', 'waterMid', 'waterTint', 'liftBox', 'glintAmt', 'glintPx', 'glintCam', 'glintSea', 'glintLife', 'glintFacet', 'glintSky', 'glintSkyCol', 'glintSkySpread', 'glintLamp', 'glintLampCol', 'glintLampSpread', 'glintAir', 'glintAirCol', 'glintAirSpread']
     .forEach(name => { u[name] = gl.getUniformLocation(prog, name); });
   [['still', 0], ['clip', 1], ['mask', 2], ['sky', 3], ['stillB', 4], ['wetMap', 5], ['night', 6], ['waterLoop', 7]].forEach(([name, unit]) => gl.uniform1i(u[name], unit));
   gl.uniform1f(u.aspect, ASPECT);
@@ -671,15 +810,27 @@
   gl.uniform4f(u.meteorBox, ...METEOR.start);
   gl.uniform3f(u.meteorVanish, ...METEOR.vanish);
   gl.uniform1f(u.bleed, phone ? 1 : 0);
-  const TUNABLE = ['water', 'ripples', 'sparkle', 'speed', 'trees', 'gust', 'breath', 'breathPeriod', 'rim', 'wet', 'dry', 'wetTint', 'lightUp', 'stars', 'gulls'];
+  const TUNABLE = ['water', 'ripples', 'sparkle', 'speed', 'trees', 'gust', 'breath', 'breathPeriod', 'rim', 'wet', 'dry', 'wetTint', 'wetBoost', 'lightUp', 'stars', 'gulls'];
   function applyMotion() { gl.useProgram(prog); TUNABLE.forEach(name => gl.uniform1f(u[name], motion[name])); }
   applyMotion();
+  gl.uniform1f(u.waterLift, LIFT.amount);
+  gl.uniform1f(u.glintAmt, GLINTS.amount);
+  gl.uniform4f(u.glintCam, GULLS.eye[0] * ASPECT, GULLS.eye[1], GULLS.focal, GLINTS.height);
+  gl.uniform4f(u.glintSea, 0, GLINTS.slope, GLINTS.stir, GLINTS.clear);
+  gl.uniform2f(u.glintFacet, GLINTS.facet[0], GLINTS.facet[1]);
+  gl.uniform2f(u.glintLife, GLINTS.twinkle, GLINTS.chance);
+  gl.uniform3f(u.glintLampCol, ...GLINTS.lamp.colour);
+  gl.uniform2f(u.glintLampSpread, ...GLINTS.lamp.spread);
+  gl.uniform2f(u.glintAirSpread, ...GLINTS.air.spread);
+  gl.uniform4f(u.liftBox, LIFT.box[0], LIFT.box[1], LIFT.box[2], LIFT.box[3]);
+  gl.uniform1f(u.waterMid, LIFT.mids[0]);
+  gl.uniform3f(u.waterTint, LIFT.tints[0][0], LIFT.tints[0][1], LIFT.tints[0][2]);
   const uw = {};
   gl.useProgram(wetProg);
-  ['prev', 'at', 'amount', 'radius', 'decay', 'aspect'].forEach(name => { uw[name] = gl.getUniformLocation(wetProg, name); });
+  ['prev', 'at', 'into', 'amount', 'radius', 'decay', 'aspect'].forEach(name => { uw[name] = gl.getUniformLocation(wetProg, name); });
   gl.uniform1i(uw.prev, 5);
   gl.uniform1f(uw.aspect, ASPECT);
-  gl.uniform1f(uw.radius, 0.032);
+  gl.uniform1f(uw.radius, BRUSH.radius);
   gl.useProgram(prog);
 
   function texture() {
@@ -778,7 +929,7 @@
   // Keep its decoded texture while the browser seeks back to the start of a loop.
   const waterTex = texture();
   const waterVideo = cfg.waterLoop ? document.createElement('video') : null;
-  let waterPending = false, waterBlocked = false, waterReadyAt = 0;
+  let waterPending = false, waterBlocked = false, waterReadyAt = 0, waterSrcSet = false;
   let waterTime = -1, waterHasFrame = false, waterWeight = 0;
   let waterAtlasReady = false, waterGradeSize = [1, 1];
   // A new water frame is uploaded only when the video has presented one (24 a second), not on every redraw.
@@ -787,18 +938,27 @@
   function loadWater() {
     if (!waterVideo) return Promise.resolve();
     return fetch(cfg.waterLoop).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
-      .then(blob => { waterVideo.src = URL.createObjectURL(blob); })
+      .then(blob => { waterVideo.src = URL.createObjectURL(blob); waterSrcSet = true; waterVideo.load(); wake(); })
       .catch(() => { waterBlocked = true; });
   }
   if (waterVideo) {
     Object.assign(waterVideo, { muted: true, playsInline: true, preload: 'auto', loop: true });
+    // iPhones need the attributes themselves to let a video play inline and unasked.
+    ['muted', 'playsinline', 'webkit-playsinline'].forEach((name) => waterVideo.setAttribute(name, ''));
     if (frameCallbacks) {
       const onWaterFrame = (at) => { waterFresh = true; waterCallbackAt = at; wake(); waterVideo.requestVideoFrameCallback(onWaterFrame); };
       waterVideo.requestVideoFrameCallback(onWaterFrame);
     }
     waterVideo.addEventListener('loadeddata', () => wake());
     document.addEventListener('visibilitychange', () => { if (document.hidden) waterVideo.pause(); });
-    addEventListener('pointerdown', () => { waterBlocked = false; wake(); }, { passive: true });
+    // When the browser refuses to start a video on its own (an iPhone in Low Power Mode, Safari set to never
+    // auto-play), only a play() called inside the guest's own tap or click is allowed, not one a frame later.
+    const playOnGesture = () => {
+      waterBlocked = false;
+      if (waterVideo.paused && waterSrcSet) waterVideo.play().catch(() => { waterBlocked = true; });
+      wake();
+    };
+    ['pointerdown', 'touchend', 'click', 'keydown'].forEach((type) => addEventListener(type, playOnGesture, { passive: true }));
   }
 
   let rect = [0, 0, 1, 1];
@@ -833,6 +993,7 @@
       hang = [(w - COVER.right * pw) / w, -COVER.top * ph / h, pw / w, ph / h];
     }
     gl.uniform1f(u.wide, band ? 0 : 1);
+    gl.uniform1f(u.glintPx, canvas.height * hang[3] / rect[3]);
     gl.uniform1f(u.screenAspect, w / h);
     // Reach just beyond the visible painting, so the last wet edge resolves
     // within the same duration on both a full-screen painting and a phone band.
@@ -872,7 +1033,7 @@
     lastPointer = now;
     px = ux; py = uy;
     if (ux < 0 || ux > 1 || uy < 0 || uy > 1) { pAmt = 0; return; }
-    pAmt = Math.min(1, 0.2 + (dist / (dt / 1000)) * 0.5);
+    pAmt = Math.min(1, BRUSH.floor + (dist / (dt / 1000)) * 0.5);
     LIGHTS.forEach((L, i) => { if (Math.hypot((ux - L[0]) * ASPECT, uy - L[1]) < 0.04 * (L[2] || 1) + 0.012) litUntil[i] = now + 5000; });
     wake();
   }
@@ -936,7 +1097,7 @@
     if (drop > 0) wetPasses = 0;
     if (wetPasses < WET_PASSES) {
       wetPasses++;
-      const decay = Math.exp(-dt / 4.0);
+      const decay = Math.exp(-dt / BRUSH.dryTime);
       gl.useProgram(wetProg);
       gl.bindFramebuffer(gl.FRAMEBUFFER, wetFbo[1 - wetRead]);
       gl.viewport(0, 0, WET_W, WET_H);
@@ -944,6 +1105,8 @@
       gl.bindTexture(gl.TEXTURE_2D, wetTex[wetRead]);
       gl.uniform1f(uw.decay, decay);
       gl.uniform2f(uw.at, px, py);
+      const sea = seaAt ? seaAt(px, py) : null;
+      gl.uniform2f(uw.into, sea === true ? 0 : 1, sea === false ? 0 : 1);
       gl.uniform1f(uw.amount, drop);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       wetRead = 1 - wetRead;
@@ -986,7 +1149,9 @@
     gl.activeTexture(gl.TEXTURE7);
     gl.bindTexture(gl.TEXTURE_2D, waterTex);
     if (waterVideo && !document.hidden) {
-      if (waterVideo.paused && !waterPending && !waterBlocked && waterVideo.readyState >= 2) {
+      // Play as soon as the video has its source: an iPhone loads no video data until play() is called, so
+      // waiting for loaded data first (as this did until 2026-12-03) never started the water there.
+      if (waterVideo.paused && !waterPending && !waterBlocked && waterSrcSet) {
         waterPending = true;
         waterVideo.play().catch(() => { waterBlocked = true; }).finally(() => { waterPending = false; });
       }
@@ -1020,6 +1185,25 @@
     gl.uniform1f(u.clipWeight, weight);
     gl.uniform1f(u.blend, blend);
     gl.uniform1f(u.light, s.light);
+    if (GLINTS.amount) {
+      // The sky's light between two paintings: it sinks, widens and cools from one to the next.
+      const i = Math.min(n - 2, Math.floor(s.light)), f = s.light - i, a = GLINTS.sky[i], b = GLINTS.sky[i + 1];
+      const mid = (key, k) => a[key][k] + (b[key][k] - a[key][k]) * f;
+      const dir = [(mid('at', 0) - GULLS.eye[0]) * ASPECT, GULLS.eye[1] - mid('at', 1), GULLS.focal], len = Math.hypot(...dir);
+      gl.uniform4f(u.glintSky, dir[0] / len, dir[1] / len, dir[2] / len, a.strength + (b.strength - a.strength) * f);
+      gl.uniform3f(u.glintSkyCol, mid('colour', 0), mid('colour', 1), mid('colour', 2));
+      gl.uniform2f(u.glintSkySpread, mid('spread', 0), mid('spread', 1));
+      const lamp = GLINTS.lamp;
+      gl.uniform4f(u.glintLamp, lamp.at[0], lamp.at[1], lamp.at[2], lamp.strength[i] + (lamp.strength[i + 1] - lamp.strength[i]) * f);
+      const air = GLINTS.air, tone = air.colours[i].map((v, k) => v + (air.colours[i + 1][k] - v) * f);
+      gl.uniform4f(u.glintAir, Math.sin(air.elevation), Math.cos(air.elevation), air.density, air.strength[i] + (air.strength[i + 1] - air.strength[i]) * f);
+      gl.uniform3f(u.glintAirCol, tone[0], tone[1], tone[2]);
+    }
+    if (LIFT.amount) {
+      const i = Math.min(n - 2, Math.floor(s.light)), f = s.light - i, at = (a) => a[i] + (a[i + 1] - a[i]) * f;
+      gl.uniform1f(u.waterMid, at(LIFT.mids));
+      gl.uniform3f(u.waterTint, ...[0, 1, 2].map((k) => at(LIFT.tints.map((t) => t[k]))));
+    }
     gl.uniform1f(u.reveal, reveal);
     let nLit = 0;
     for (let i = 0; i < LIGHTS.length; i++) {
@@ -1054,11 +1238,23 @@
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); console.warn('living paper: WebGL context lost', e); });
   canvas.addEventListener('webglcontextrestored', () => { console.warn('living paper: WebGL context restored; reload the page to rebuild'); });
 
-  window.livingPaperState = () => ({ current, rendered, reveal, intro, frames: { ...frames }, gullFps, stillIn: [...stillIn], water: waterVideo ? { ready: waterHasFrame, time: waterVideo.currentTime, paused: waterVideo.paused, weight: waterWeight, seeking: waterVideo.seeking } : null, clips: clips.map(c => (c ? { ready: c.ready, time: c.video.currentTime, wanted: c.wanted, readyState: c.video.readyState, seeking: c.video.seeking } : null)) });
+  window.livingPaperState = () => ({ current, rendered, reveal, intro, frames: { ...frames }, gullFps, stillIn: [...stillIn], water: waterVideo ? { ready: waterHasFrame, readyState: waterVideo.readyState, blocked: waterBlocked, error: waterVideo.error ? waterVideo.error.message || waterVideo.error.code : null, time: waterVideo.currentTime, paused: waterVideo.paused, weight: waterWeight, seeking: waterVideo.seeking } : null, clips: clips.map(c => (c ? { ready: c.ready, time: c.video.currentTime, wanted: c.wanted, readyState: c.video.readyState, seeking: c.video.seeking } : null)) });
   window.livingPaperMotion = (changes) => { Object.assign(motion, changes); applyMotion(); wake(); return { ...motion }; };
 
   gl.activeTexture(gl.TEXTURE2);
-  const ready = [loadImage(cfg.mask, maskTex)];
+  // A small copy of the mask's water channel, to tell whether the brush is over the sea.
+  let seaAt = null;
+  const ready = [loadImage(cfg.mask, maskTex).then((im) => {
+    if (!im || !BRUSH.split) return im;
+    try {
+      const W = 256, H = Math.max(1, Math.round(W * im.height / im.width));
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, W, H);
+      const px = cx.getImageData(0, 0, W, H).data;
+      seaAt = (x, y) => px[4 * (Math.min(H - 1, Math.max(0, Math.floor(y * H))) * W + Math.min(W - 1, Math.max(0, Math.floor(x * W))))] > 127;
+    } catch (e) { seaAt = null; }
+    return im;
+  })];
   gl.activeTexture(gl.TEXTURE3);
   ready.push(cfg.waterLighting
     ? loadImage(cfg.waterLighting, skyTex, gl.RGBA).then(im => {
@@ -1106,7 +1302,7 @@
     panel.className = 'lp-tune';
     panel.innerHTML = '<b>Tune</b>' + [
       ['breath', 'Edge breathing', 0, 2.5, 0.05], ['breathPeriod', 'Breath period (s)', 3, 20, 0.5], ['rim', 'Drying rim', 0, 1.5, 0.05],
-      ['wet', 'Wet paper under the cursor', 0, 2.5, 0.05], ['lightUp', 'Lanterns light up under the cursor', 0, 2.5, 0.05], ['stars', 'Stars twinkle where the cursor passes', 0, 2.5, 0.05], ['dry', 'How dry the painting rests', 0, 0.5, 0.01], ['wetTint', 'Blue tint of the water', 0, 1.5, 0.05], ['wetChange', 'Wet while the light changes', 0, 2, 0.05],
+      ['wet', 'Wet paper under the cursor', 0, 2.5, 0.05], ['lightUp', 'Lanterns light up under the cursor', 0, 2.5, 0.05], ['stars', 'Stars twinkle where the cursor passes', 0, 2.5, 0.05], ['dry', 'How dry the painting rests', 0, 0.5, 0.01], ['wetTint', 'Blue tint of the water', 0, 1.5, 0.05], ['wetBoost', 'How much richer the wet colour is', 0, 4, 0.05], ['wetChange', 'Wet while the light changes', 0, 2, 0.05],
       ['gulls', 'Seagulls at sunset', 0, 1, 1], ['water', 'Water sway', 0, 3, 0.05], ['ripples', 'Ripple lines', 0, 3, 0.05], ['sparkle', 'Sparkle', 0, 3, 0.05], ['trees', 'Pines sway', 0, 3, 0.05], ['gust', 'Breeze', 0, 3, 0.05]]
       .map(([k, label, min, max, step]) => `<label>${label} <input name="${k}" type="range" min="${min}" max="${max}" step="${step}" value="${motion[k]}"><output>${motion[k]}</output></label>`).join('')
       + `<label>Bloom seconds <input name="bloom" type="range" min="0.5" max="8" step="0.1" value="${BLOOM}"><output>${BLOOM}</output></label><button type="button">Bloom again</button><code></code>`;

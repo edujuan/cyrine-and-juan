@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Save the date: Cyrine & Juan are getting married on Sunday, 23 May 2027, in Tunis, Tunisia.">
-  <title>Cyrine & Juan · 23 May 2027</title>
+  <meta name="description" content="Save the date: Cyrine & Juan are getting married in Tunis, Tunisia, over the weekend of Friday 21 to Sunday 23 May 2027.">
+  <title>Cyrine & Juan · 21 to 23 May 2027</title>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -106,6 +106,27 @@
         sky: 'assets/images/live-phone/live-sky.png?v=2-roofs',
         aspect: 1408 / 3072,
         focus: [0.5, 0.5],
+        // The finger is the brush: just wider than a thumb so the wet patch shows around it (0.09 and 0.055 were too big), a full mark from the first
+        // touch, slower to dry, and a clearly richer, deeper colour where it passes (Juan, 2026-12-03).
+        brush: { radius: 0.042, floor: 0.6, dryTime: 7, split: true },
+        // The painting has a few dark ink pools in the water on the left: lift them toward the water's middle tone
+        // and colour, measured per light around them on 2026-12-03 (Juan, 2026-12-03).
+        // Glints where the finger wets the sea, from the optics of sun glitter (see living-paper.js), in metres and
+        // radians. Wavelets 2 m along the crest and 1 m long; the eye is some 22 m above the sea (the waterline under the pine, 140 m away, sits 0.117 of the
+        // painting below the horizon). sky: the sun where it is painted, 9.5 degrees up (warm white); at dusk the
+        // bright spot where it went down (rose) and at night the last pale glow there, faint: only a compact
+        // light makes separate glints, the wide afterglow is already the water's own colour.
+        // lamp: the lit village on the cliff, 33 m right, 18 m up, 140 m away (amber). air: the bright sky low
+        // over the whole horizon, so a stroke away from the sun's path still sparkles, fainter and sparser
+        // (Juan, 2026-12-03).
+        glints: { amount: 1, height: 22, facet: [2, 0.5], slope: 0.018, stir: 0.03, clear: 4, twinkle: 1.3, chance: 0.4,
+          sky: [{ at: [0.465, 0.382], spread: [0.01, 0.01], strength: 1, colour: [1, 0.96, 0.84] },
+            { at: [0.55, 0.462], spread: [0.12, 0.03], strength: 0.6, colour: [1, 0.86, 0.82] },
+            { at: [0.52, 0.476], spread: [0.15, 0.03], strength: 0.25, colour: [0.78, 0.85, 1] }],
+          lamp: { at: [33, 18, 140], spread: [0.1, 0.06], strength: [0, 0.3, 0.9], colour: [1, 0.78, 0.45] },
+          air: { elevation: 0.14, spread: [1, 0.12], density: 0.3, strength: [0.5, 0.4, 0.15], colours: [[1, 0.95, 0.88], [0.96, 0.92, 0.97], [0.78, 0.85, 1]] } },
+        waterLift: { amount: 1, box: [-0.2, 0.47, 0.48, 0.92], mids: [0.65, 0.52, 0.24], tints: [[0.917, 1.026, 1.085], [0.815, 1.055, 1.203], [0.625, 1.105, 1.443]] },
+        motion: { water: 1, ripples: 1, sparkle: 1, speed: 1, trees: 0.5, gust: 0.5, breath: 1, breathPeriod: 8, rim: 0.5, wet: 1.6, wetChange: 0.5, dry: 0.15, wetTint: 0.5, wetBoost: 2.4 },
         waterBand: [0.496, 0.37],
         meteor: { start: [0.15, 0.9, 0.17, 0.3], vanish: [0.25, 0.6, 0.47] },
         seed: [0.465, 0.382],
@@ -146,7 +167,7 @@
       setTimeout(() => document.documentElement.classList.remove('lp-opening'), 8000);
     }
   </script>
-  <script src="src/living-paper.js?v=23-next-pill" defer></script>
+  <script src="src/living-paper.js?v=40-sky-glints" defer></script>
   <script src="src/cursor.js?v=4-rest" defer></script>
   <script src="src/scrollbar.js" defer></script>
 </head>
@@ -164,7 +185,7 @@
   <header class="lp-header" data-tone="light">
     <a class="lp-brand" href="#invitation">
       <span class="lp-brand__names">Cyrine &amp; Juan</span>
-      <span class="lp-brand__line">23 May 2027 · Tunis, Tunisia</span>
+      <span class="lp-brand__line">21 to 23 May 2027 · Tunis, Tunisia</span>
     </a>
     <nav class="lp-menu" aria-label="Site">
       <a class="lp-button lp-button--primary" href="rsvp/">RSVP</a>
@@ -180,7 +201,7 @@
     <article class="lp-copy" aria-labelledby="h-invitation">
       <p class="lp-eyebrow">Save the date</p>
       <h1 id="h-invitation">Cyrine &amp; Juan are getting married</h1>
-      <p class="lp-sub">Sunday, 23 May 2027 · Tunis, Tunisia</p>
+      <p class="lp-sub">21 to 23 May 2027 · Tunis, Tunisia</p>
       <div class="lp-rsvp">
         <p class="lp-actions"><a class="lp-button lp-button--big lp-button--primary" href="rsvp/">RSVP by January 1st</a><a class="lp-link" href="#weekend">See the weekend</a></p>
       </div>
@@ -222,6 +243,6 @@
       <a href="#logistics"><b>03</b> Getting there</a>
     </nav>
   </div>
-  <noscript><p class="lp-noscript">Save the date: Cyrine &amp; Juan are getting married on Sunday, 23 May 2027, in Tunis, Tunisia. <a href="rsvp/">RSVP by January 1st</a> · <a href="logistics/">Getting there</a></p></noscript>
+  <noscript><p class="lp-noscript">Save the date: Cyrine &amp; Juan are getting married in Tunis, Tunisia, over the weekend of Friday 21 to Sunday 23 May 2027. <a href="rsvp/">RSVP by January 1st</a> · <a href="logistics/">Getting there</a></p></noscript>
 </body>
 </html>
