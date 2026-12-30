@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Cyrine &amp; Juan · La Menara · the evening, planned</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f4eee1; --paper-deep: #ebe2d0; --ink: #1e2a3b; --muted: #5d6470; --accent: #2c4f80; --gold: #b08a3e;
+    --night: #13203a; --line: rgba(30, 42, 59, 0.16); --rule: rgba(30, 42, 59, 0.45);
+    --display: "Cormorant Garamond", Georgia, serif; --body: "Source Serif 4", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--paper); color: var(--ink); font: 14px/1.4 var(--body); display: grid; grid-template-rows: 58px 1fr; overflow: hidden; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  h1, h2, h3 { font-family: var(--display); font-weight: 500; margin: 0; }
+  a { color: var(--accent); }
+
+  header { display: flex; align-items: center; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--line); background: var(--paper); z-index: 5; }
+  .names { font: 500 26px/1 var(--display); letter-spacing: 0.01em; white-space: nowrap; color: var(--ink); text-decoration: none; }
+  .names i { color: var(--gold); font-style: italic; padding: 0 3px; }
+  .where { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .links { display: flex; gap: 16px; font-size: 13px; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .saved { color: var(--muted); font-size: 12px; min-width: 44px; text-align: right; }
+  .btn { height: 34px; padding: 0 14px; border: 1px solid var(--rule); background: transparent; border-radius: 3px; white-space: nowrap; }
+  .btn:hover { background: var(--paper-deep); }
+  .btn.solid { background: var(--night); border-color: var(--night); color: var(--paper); }
+  .btn.solid:hover { background: #1c2e52; }
+  .btn.small { height: 28px; padding: 0 10px; font-size: 13px; }
+  .btn[disabled] { opacity: 0.4; cursor: default; }
+  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+  .seg button { height: 32px; padding: 0 12px; border: 0; background: transparent; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--night); color: var(--paper); }
+  .menu { position: relative; }
+  .menu-list { position: absolute; right: 0; top: 40px; background: var(--paper); border: 1px solid var(--rule); border-radius: 3px; min-width: 210px; display: none; box-shadow: 0 10px 30px rgba(19, 32, 58, 0.18); z-index: 20; }
+  .menu.open .menu-list { display: block; }
+  .menu-list button { display: block; width: 100%; text-align: left; padding: 9px 14px; border: 0; background: transparent; }
+  .menu-list button:hover { background: var(--paper-deep); }
+  .menu-list hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+
+  main { display: grid; grid-template-columns: 348px 1fr; min-height: 0; }
+  aside { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--paper); z-index: 4; }
+  .spaces { display: grid; gap: 6px; padding: 14px 14px 10px; }
+  .space { display: grid; grid-template-columns: 30px 1fr auto; align-items: baseline; gap: 8px; text-align: left; padding: 9px 12px; border: 1px solid var(--line); border-radius: 3px; background: transparent; }
+  .space:hover { background: var(--paper-deep); }
+  .space .no { font: 500 15px var(--display); color: var(--gold); }
+  .space .nm { font: 500 19px/1.1 var(--display); }
+  .space .tm { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .space .ph { grid-column: 2 / 4; font-size: 12px; color: var(--muted); }
+  .space[aria-pressed="true"] { background: var(--night); border-color: var(--night); color: var(--paper); }
+  .space[aria-pressed="true"] .tm, .space[aria-pressed="true"] .ph { color: rgba(244, 238, 225, 0.72); }
+  .tabs { display: flex; padding: 0 14px; border-bottom: 1px solid var(--line); gap: 18px; }
+  .tabs button { border: 0; background: transparent; padding: 9px 0 8px; font: 500 18px var(--display); color: var(--muted); border-bottom: 2px solid transparent; }
+  .tabs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--gold); }
+  .tabs .count { font: 12px var(--body); color: var(--muted); margin-left: 4px; }
+  .pane { overflow: auto; padding: 14px; flex: 1; min-height: 0; }
+  .stat { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+  .stat b { font: 500 24px/1 var(--display); display: block; }
+  .stat span { font-size: 12px; color: var(--muted); }
+  .warn { color: #8a4a1c; }
+  .stat .warn span { color: #8a4a1c; }
+  .label { font-size: 11px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin: 16px 0 7px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .card { border: 1px solid var(--rule); border-radius: 3px; padding: 12px; margin-top: 12px; }
+  .card h3 { font-size: 21px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: baseline; }
+  .card h3 small { font: 12px var(--body); color: var(--muted); }
+  .field { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 8px; margin: 7px 0; }
+  .field > span { font-size: 12px; color: var(--muted); }
+  .stepper { display: inline-flex; align-items: center; border: 1px solid var(--rule); border-radius: 3px; width: max-content; }
+  .stepper button { width: 30px; height: 28px; border: 0; background: transparent; font-size: 16px; }
+  .stepper output { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+  select, input[type="number"], input[type="search"], textarea { background: #fbf7ee; border: 1px solid var(--rule); border-radius: 3px; padding: 4px 6px; min-height: 28px; max-width: 100%; }
+  input[type="number"] { width: 64px; }
+  input[type="search"] { flex: 1; min-width: 0; }
+  textarea { width: 100%; min-height: 68px; resize: vertical; }
+  .seated { list-style: none; margin: 8px 0 0; padding: 0; }
+  .seated li { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; border-top: 1px solid var(--line); }
+  .x { border: 0; background: transparent; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px; }
+  .x:hover { color: var(--ink); }
+  .circle { font: 500 17px var(--display); margin: 14px 0 2px; display: flex; justify-content: space-between; align-items: baseline; }
+  .circle small { font: 12px var(--body); color: var(--muted); }
+  .guest { display: grid; grid-template-columns: 1fr 96px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
+  .guest .n { font-weight: 600; }
+  .guest .r { font-size: 12px; color: var(--muted); }
+  .guest select { width: 96px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--gold); vertical-align: 1px; }
+  .dot.maybe { background: transparent; border: 1px solid var(--muted); }
+  .note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+  details summary { cursor: pointer; color: var(--accent); margin-top: 12px; }
+
+  #stage { position: relative; min-width: 0; min-height: 0; background: #cfe2ee; overflow: hidden; }
+  #scene { display: block; width: 100%; height: 100%; touch-action: none; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .tag { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); white-space: nowrap; padding: 2px 8px; border-radius: 20px; background: rgba(244, 238, 225, 0.92); color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; border: 1px solid var(--line); will-change: transform; }
+  .tag.full { border-color: var(--gold); }
+  .tag.sel { background: var(--night); color: var(--paper); border-color: var(--night); }
+  .tag.seat { background: var(--night); color: var(--paper); border: 0; font-size: 11px; padding: 1px 7px; }
+  .corner { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; align-items: center; }
+  .corner .seg, .corner .btn { background: rgba(244, 238, 225, 0.92); }
+  .title { position: absolute; top: 14px; left: 18px; color: #fff; text-shadow: 0 1px 14px rgba(10, 18, 36, 0.55); pointer-events: none; }
+  .title .k { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.9; }
+  .title .t { font: 500 34px/1.05 var(--display); }
+  body.plan .title { color: var(--ink); text-shadow: none; }
+  .timebar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(720px, calc(100% - 36px)); background: rgba(244, 238, 225, 0.94); border: 1px solid var(--line); border-radius: 4px; padding: 10px 22px 8px 16px; display: grid; grid-template-columns: 62px 1fr; gap: 4px 14px; align-items: center; }
+  .timebar output { font: 500 26px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .timebar input[type="range"] { width: 100%; accent-color: var(--night); margin: 0; }
+  .ticks { grid-column: 2; position: relative; height: 26px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ticks span { position: absolute; top: 9px; transform: translateX(-50%); white-space: nowrap; }
+  .ticks span:first-of-type { transform: none; }
+  .ticks span:last-of-type { transform: translateX(-100%); }
+  .ticks i { position: absolute; top: 0; height: 5px; border-radius: 2px; background: var(--line); }
+  .ticks i.on { background: var(--gold); }
+  body.plan .timebar { display: none; }
+  .scale { position: absolute; left: 18px; bottom: 18px; font-size: 11px; color: var(--ink); display: none; align-items: flex-end; gap: 6px; }
+  .scale i { display: block; height: 6px; border: 1px solid var(--ink); border-top: 0; }
+  body.plan .scale { display: flex; }
+  #fade { position: absolute; inset: 0; background: var(--night); opacity: 0; pointer-events: none; transition: opacity 0.45s; }
+  #fade.on { opacity: 1; }
+  .caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 90px 16px 54px; text-align: center; color: #fff; text-shadow: 0 1px 18px rgba(10, 18, 36, 0.8); display: none; pointer-events: none; background: linear-gradient(transparent, rgba(12, 20, 40, 0.62)); }
+  .caption .k { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; }
+  .caption .t { font: 500 46px/1.1 var(--display); }
+  .caption .s { font-size: 14px; opacity: 0.92; }
+  body.playing aside, body.playing .timebar, body.playing .title, body.playing .hide-play { display: none; }
+  body.playing main { grid-template-columns: 1fr; }
+  body.playing .caption { display: block; }
+  #toast { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); background: var(--night); color: var(--paper); padding: 7px 14px; border-radius: 3px; font-size: 13px; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  #toast.on { opacity: 1; }
+  @media (max-width: 860px) {
+    body { grid-template-rows: 50px 1fr; grid-template-columns: minmax(0, 1fr); }
+    header { gap: 8px; padding: 0 10px; min-width: 0; }
+    .names { font-size: 17px; white-space: nowrap; }
+    .links { font-size: 12px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn { height: 30px; padding: 0 8px; font-size: 13px; }
+    .where, #undo, .saved, #menu { display: none; }
+    main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52vh minmax(0, 1fr); }
+    aside { order: 2; border-right: 0; border-top: 1px solid var(--line); }
+    .spaces { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 10px; }
+    .space { grid-template-columns: minmax(0, 1fr); padding: 7px 9px; gap: 2px; }
+    .space .no, .space .ph { display: none; }
+    .space .nm { font-size: 15px; }
+    .space .tm { font-size: 11px; white-space: normal; }
+    .title .t { font-size: 26px; }
+    .corner { top: 10px; right: 10px; }
+    .seg button { height: 28px; padding: 0 9px; font-size: 13px; }
+    .timebar { bottom: 8px; padding: 6px 14px 4px 10px; }
+    .ticks span:nth-of-type(2), .ticks span:nth-of-type(4) { display: none; }
+    .caption .t { font-size: 34px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="names" id="home">Cyrine <i>&amp;</i> Juan</a>
+  <div class="where">La Menara · Sunday 23 May 2027</div>
+  <nav class="links hide-play" id="links"></nav>
+  <div class="spacer"></div>
+  <span class="saved" id="saved"></span>
+  <button class="btn hide-play" data-act="undo" id="undo" disabled>Undo</button>
+  <button class="btn solid" data-act="play" id="play">Play the evening</button>
+  <div class="menu hide-play" id="menu">
+    <button class="btn" data-act="menu">Export</button>
+    <div class="menu-list">
+      <button data-act="csv">Seating as a table (CSV)</button>
+      <button data-act="json">Save the whole plan (file)</button>
+      <button data-act="import">Open a saved plan</button>
+      <hr>
+      <button data-act="reset">Start again from the first layout</button>
+    </div>
+  </div>
+  <input type="file" id="file" accept="application/json" hidden>
+</header>
+<main>
+  <aside>
+    <div class="spaces" id="spaces"></div>
+    <div class="tabs" id="tabs"></div>
+    <div class="pane" id="pane"></div>
+  </aside>
+  <section id="stage">
+    <canvas id="scene"></canvas>
+    <div id="labels"></div>
+    <div class="title" id="title"></div>
+    <div class="corner hide-play">
+      <div class="seg" id="views">
+        <button data-act="view" data-v="3d">3D</button><button data-act="view" data-v="plan">Floor plan</button>
+      </div>
+    </div>
+    <div class="scale"><i id="scalebar"></i><span>5 m</span></div>
+    <div class="timebar">
+      <output id="clock">17:00</output>
+      <input type="range" id="time" min="0" max="480" step="1" aria-label="Time of the evening">
+      <div class="ticks" id="ticks"></div>
+    </div>
+    <div class="caption" id="caption"></div>
+    <div id="fade"></div>
+    <div id="toast"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
